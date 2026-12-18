@@ -1,0 +1,21 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(MainLayout)">
+            <NotAuthorized>
+                <LayoutView Layout="typeof(MainLayout)">
+                    <section class="panel narrow-panel">
+                        <h2>Требуется авторизация</h2>
+                        <p>Для просмотра этой страницы необходимо войти в систему.</p>
+                        <a class="button primary" href="/login">Перейти ко входу</a>
+                    </section>
+                </LayoutView>
+            </NotAuthorized>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(MainLayout)">
+            <section class="panel"><h2>Страница не найдена</h2><a href="/">На главную</a></section>
+        </LayoutView>
+    </NotFound>
+</Router>

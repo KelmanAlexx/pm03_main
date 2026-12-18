@@ -1,0 +1,27 @@
+@page "/audit"
+@attribute [Authorize(Roles = "admin,manager")]
+
+<PageTitle>Журнал действий — ВентСервис</PageTitle>
+<div class="page-heading"><div><div class="eyebrow">Безопасность</div><h1>Журнал действий</h1><p class="muted">Записи об авторизации, изменении данных и экспорте оборудования.</p></div></div>
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Последние события</h2><p class="muted">Показаны последние 100 записей</p></div></div>
+    @if (items.Count == 0) { <div class="empty-state">Записей пока нет.</div> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Дата и время</th><th>Пользователь</th><th>Действие</th><th>Раздел</th><th>Подробности</th></tr></thead><tbody>
+        @foreach (var item in items)
+        {
+            <tr><td>@item.CreatedAt.ToString("dd.MM.yyyy HH:mm:ss")</td><td><strong>@item.Username</strong></td><td>@item.Action</td><td>@item.EntityName</td><td>@item.Details</td></tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+
+@code {
+    private List<AuditRow> items = new List<AuditRow>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        items = await DBHelper.GetAuditLogsAsync();
+    }
+}

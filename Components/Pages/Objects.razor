@@ -1,0 +1,207 @@
+@page "/objects"
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Объекты и клиенты — ВентСервис</PageTitle>
+<div class="page-heading"><div><div class="eyebrow">Справочники</div><h1>Клиенты и объекты</h1><p class="muted">Заказчики и площадки, на которых установлено или обслуживается вентиляционное оборудование.</p></div><div class="heading-actions"><AuthorizeView Roles="admin,manager,dispatcher"><Authorized><button class="button secondary" @onclick="NewCustomer">＋ Добавить клиента</button><button class="button primary" @onclick="NewObject">＋ Добавить объект</button></Authorized></AuthorizeView></div></div>
+<div class="toolbar panel compact-panel"><input class="search-input" placeholder="Поиск по названию объекта, адресу или клиенту" @bind="search" @bind:event="oninput" @onkeydown="SearchKey" /><button class="button secondary" @onclick="Load">Найти</button></div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="alert success">@message</div> }
+@if (showCustomerForm)
+{
+    <section class="panel form-panel">
+        <div class="panel-heading"><div><h2>@(customerEdit.Id == 0 ? "Новый клиент" : "Редактирование клиента")</h2><p class="muted">Данные организации-заказчика.</p></div><button class="icon-button" @onclick="CancelForms">✕</button></div>
+        <div class="form-grid">
+            <label>Наименование клиента<input @bind="customerEdit.Name" /></label>
+            <label>ИНН<input @bind="customerEdit.Inn" maxlength="12" /></label>
+            <label>Телефон<input @bind="customerEdit.Phone" /></label>
+            <label>Электронная почта<input @bind="customerEdit.Email" type="email" /></label>
+            <label class="span-2">Адрес<input @bind="customerEdit.Address" /></label>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(error)) { <div class="alert danger">@error</div> }
+        <div class="form-actions"><button class="button secondary" @onclick="CancelForms">Отмена</button><button class="button primary" @onclick="SaveCustomer">Сохранить клиента</button></div>
+    </section>
+}
+@if (showObjectForm)
+{
+    <section class="panel form-panel">
+        <div class="panel-heading"><div><h2>@(edit.Id == 0 ? "Новый объект" : "Редактирование объекта")</h2><p class="muted">Для объекта необходимо выбрать заказчика.</p></div><button class="icon-button" @onclick="CancelForms">✕</button></div>
+        <div class="form-grid">
+            <label>Заказчик<select @bind="edit.CustomerId"><option value="0">Выберите заказчика</option>@foreach (var customer in customers) { <option value="@customer.Id">@customer.Name</option> }</select></label>
+            <label>Название объекта<input @bind="edit.Name" /></label>
+            <label class="span-2">Адрес<input @bind="edit.Address" /></label>
+            <label>Контактное лицо<input @bind="edit.ContactPerson" /></label>
+            <label>Телефон<input @bind="edit.Phone" /></label>
+            <label class="span-2">Примечание<textarea @bind="edit.Notes" rows="2"></textarea></label>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(error)) { <div class="alert danger">@error</div> }
+        <div class="form-actions"><button class="button secondary" @onclick="CancelForms">Отмена</button><button class="button primary" @onclick="SaveObject">Сохранить объект</button></div>
+    </section>
+}
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Список объектов</h2><p class="muted">Всего записей: @items.Count</p></div></div>
+    @if (items.Count == 0) { <div class="empty-state">Объекты не найдены.</div> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Объект</th><th>Заказчик</th><th>Адрес</th><th>Контакт</th><th>Телефон</th><th></th></tr></thead><tbody>
+        @foreach (var item in items)
+        {
+            <tr><td><strong>@item.Name</strong><small>@(string.IsNullOrWhiteSpace(item.Notes) ? "" : item.Notes)</small></td><td>@item.CustomerName</td><td>@item.Address</td><td>@(string.IsNullOrWhiteSpace(item.ContactPerson) ? "—" : item.ContactPerson)</td><td>@(string.IsNullOrWhiteSpace(item.Phone) ? "—" : item.Phone)</td><td><AuthorizeView Roles="admin,manager,dispatcher"><Authorized><button class="button tiny secondary" @onclick="() => EditObject(item)">Изменить</button></Authorized></AuthorizeView></td></tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Клиенты</h2><p class="muted">Организации-заказчики: @customerRecords.Count</p></div></div>
+    <div class="table-scroll"><table><thead><tr><th>Наименование</th><th>ИНН</th><th>Телефон</th><th>Почта</th><th>Адрес</th><th></th></tr></thead><tbody>
+    @foreach (var customer in customerRecords)
+    {
+        <tr><td><strong>@customer.Name</strong></td><td>@(string.IsNullOrWhiteSpace(customer.Inn) ? "—" : customer.Inn)</td><td>@customer.Phone</td><td>@customer.Email</td><td>@customer.Address</td><td><AuthorizeView Roles="admin,manager,dispatcher"><Authorized><button class="button tiny secondary" @onclick="() => EditCustomer(customer)">Изменить</button></Authorized></AuthorizeView></td></tr>
+    }
+    </tbody></table></div>
+</section>
+
+@code {
+    private List<ObjectRow> items = new List<ObjectRow>();
+    private List<CustomerOption> customers = new List<CustomerOption>();
+    private List<CustomerRow> customerRecords = new List<CustomerRow>();
+    private ObjectRow edit = new ObjectRow();
+    private CustomerRow customerEdit = new CustomerRow();
+    private string search = "";
+    private bool showObjectForm = false;
+    private bool showCustomerForm = false;
+    private string message = "";
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadReferences();
+        await Load();
+    }
+
+    private async Task ReloadReferences()
+    {
+        customers = await DBHelper.GetCustomersAsync();
+        customerRecords = await DBHelper.GetCustomerDetailsAsync();
+    }
+
+    private async Task Load()
+    {
+        items = await DBHelper.GetObjectsAsync(search);
+    }
+
+    private async Task SearchKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await Load();
+        }
+    }
+
+    private void NewCustomer()
+    {
+        customerEdit = new CustomerRow();
+        showCustomerForm = true;
+        showObjectForm = false;
+        error = "";
+        message = "";
+    }
+
+    private void EditCustomer(CustomerRow item)
+    {
+        customerEdit = new CustomerRow();
+        customerEdit.Id = item.Id;
+        customerEdit.Name = item.Name;
+        customerEdit.Inn = item.Inn;
+        customerEdit.Phone = item.Phone;
+        customerEdit.Email = item.Email;
+        customerEdit.Address = item.Address;
+        showCustomerForm = true;
+        showObjectForm = false;
+        error = "";
+        message = "";
+    }
+
+    private void NewObject()
+    {
+        edit = new ObjectRow();
+        if (customers.Count > 0)
+        {
+            edit.CustomerId = customers[0].Id;
+        }
+        showObjectForm = true;
+        showCustomerForm = false;
+        error = "";
+        message = "";
+    }
+
+    private void EditObject(ObjectRow item)
+    {
+        edit = new ObjectRow();
+        edit.Id = item.Id;
+        edit.CustomerId = item.CustomerId;
+        edit.Name = item.Name;
+        edit.Address = item.Address;
+        edit.ContactPerson = item.ContactPerson;
+        edit.Phone = item.Phone;
+        edit.Notes = item.Notes;
+        showObjectForm = true;
+        showCustomerForm = false;
+        error = "";
+        message = "";
+    }
+
+    private void CancelForms()
+    {
+        showObjectForm = false;
+        showCustomerForm = false;
+        error = "";
+    }
+
+    private async Task SaveCustomer()
+    {
+        if (string.IsNullOrWhiteSpace(customerEdit.Name))
+        {
+            error = "Укажите наименование клиента.";
+            return;
+        }
+
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            string user = state.User.FindFirst("username")?.Value ?? "unknown";
+            await DBHelper.SaveCustomerAsync(customerEdit, user);
+            showCustomerForm = false;
+            message = "Данные клиента сохранены.";
+            error = "";
+            await ReloadReferences();
+        }
+        catch (Exception ex)
+        {
+            error = "Не удалось сохранить клиента: " + ex.Message;
+        }
+    }
+
+    private async Task SaveObject()
+    {
+        if (edit.CustomerId <= 0 || string.IsNullOrWhiteSpace(edit.Name) || string.IsNullOrWhiteSpace(edit.Address))
+        {
+            error = "Выберите заказчика и заполните название и адрес объекта.";
+            return;
+        }
+
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            string user = state.User.FindFirst("username")?.Value ?? "unknown";
+            await DBHelper.SaveObjectAsync(edit, user);
+            showObjectForm = false;
+            message = "Объект сохранён.";
+            error = "";
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            error = "Не удалось сохранить объект: " + ex.Message;
+        }
+    }
+}

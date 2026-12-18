@@ -1,0 +1,46 @@
+@page "/"
+@attribute [Authorize]
+
+<PageTitle>Обзор — ВентСервис</PageTitle>
+
+<div class="page-heading">
+    <div><div class="eyebrow">Главная панель</div><h1>Обзор системы</h1><p class="muted">Состояние оборудования, заявок и технического обслуживания.</p></div>
+    <a class="button secondary" href="/export/equipment.csv">↓ Экспорт оборудования</a>
+</div>
+
+@if (stats is null)
+{
+    <div class="panel">Загрузка данных…</div>
+}
+else
+{
+    <div class="stats-grid">
+        <div class="stat-card"><div class="stat-icon blue">▤</div><div class="stat-label">Единиц оборудования</div><div class="stat-value">@stats.EquipmentCount</div><a href="/equipment">Открыть реестр →</a></div>
+        <div class="stat-card"><div class="stat-icon violet">⌂</div><div class="stat-label">Объектов обслуживания</div><div class="stat-value">@stats.ObjectsCount</div><a href="/objects">Открыть объекты →</a></div>
+        <div class="stat-card"><div class="stat-icon orange">☷</div><div class="stat-label">Незакрытых заявок</div><div class="stat-value">@stats.OpenRequestsCount</div><a href="/requests">Перейти к заявкам →</a></div>
+        <div class="stat-card"><div class="stat-icon red">◷</div><div class="stat-label">ТО в ближайшие 30 дней</div><div class="stat-value">@stats.MaintenanceDueCount</div><a href="/maintenance">Посмотреть график →</a></div>
+    </div>
+    <div class="dashboard-grid">
+        <section class="panel">
+            <div class="panel-heading"><div><h2>Контроль сроков</h2><p class="muted">Оборудование с приближающимися датами</p></div><span class="pill warning">30 дней</span></div>
+            <div class="alert-row"><span class="alert-dot amber"></span><div><strong>Окончание гарантии</strong><small>Срок гарантии заканчивается в ближайшие 30 дней.</small></div><b>@stats.WarrantyDueCount</b></div>
+            <div class="alert-row"><span class="alert-dot red-dot"></span><div><strong>Низкий запас материалов</strong><small>Остаток достиг минимального уровня или ниже.</small></div><b>@stats.LowStockCount</b></div>
+        </section>
+        <section class="panel quick-panel">
+            <h2>Быстрые действия</h2>
+            <a href="/equipment" class="quick-link"><span>＋</span><div><strong>Добавить оборудование</strong><small>Внести новую единицу в реестр</small></div><b>→</b></a>
+            <a href="/requests" class="quick-link"><span>＋</span><div><strong>Создать заявку</strong><small>Монтаж, ремонт или обслуживание</small></div><b>→</b></a>
+            <a href="/maintenance" class="quick-link"><span>＋</span><div><strong>Запланировать ТО</strong><small>Добавить работу в график</small></div><b>→</b></a>
+        </section>
+    </div>
+    <div class="note-card"><strong>Внимание!</strong> После проверки приложения замените демонстрационные записи. Даты в демонстрационной базе привязаны к текущей дате PostgreSQL.</div>
+}
+
+@code {
+    private DashboardStats? stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        stats = await DBHelper.GetDashboardStatsAsync();
+    }
+}

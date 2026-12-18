@@ -1,0 +1,23 @@
+@page "/employees"
+@attribute [Authorize(Roles = "admin,manager")]
+
+<PageTitle>Сотрудники — ВентСервис</PageTitle>
+<div class="page-heading"><div><div class="eyebrow">Персонал</div><h1>Сотрудники</h1><p class="muted">Справочник сотрудников, доступных для назначения на заявки и обслуживание.</p></div></div>
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Список сотрудников</h2><p class="muted">Активные сотрудники</p></div></div>
+    <div class="table-scroll"><table><thead><tr><th>ФИО</th><th>Должность</th><th>Телефон</th><th>Электронная почта</th></tr></thead><tbody>
+    @foreach (var item in items)
+    {
+        <tr><td><strong>@item.FullName</strong></td><td>@item.Position</td><td>@item.Phone</td><td>@item.Email</td></tr>
+    }
+    </tbody></table></div>
+</section>
+
+@code {
+    private List<EmployeeRow> items = new List<EmployeeRow>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        items = await DBHelper.GetEmployeeDetailsAsync();
+    }
+}

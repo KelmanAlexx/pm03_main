@@ -1,0 +1,70 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-mark">В</div>
+            <div><strong>ВентСервис</strong><small>учёт и обслуживание</small></div>
+        </div>
+        <nav class="main-nav">
+            <NavLink href="/" Match="NavLinkMatch.All"><span>▦</span> Обзор</NavLink>
+            <NavLink href="/objects"><span>⌂</span> Объекты и клиенты</NavLink>
+            <NavLink href="/equipment"><span>▤</span> Оборудование</NavLink>
+            <NavLink href="/requests"><span>☷</span> Заявки</NavLink>
+            <NavLink href="/maintenance"><span>◷</span> График обслуживания</NavLink>
+            <NavLink href="/materials"><span>▧</span> Расходные материалы</NavLink>
+            <AuthorizeView Roles="admin,manager">
+                <Authorized>
+                    <div class="nav-caption">Управление</div>
+                    <NavLink href="/employees"><span>♙</span> Сотрудники</NavLink>
+                    <NavLink href="/audit"><span>≡</span> Журнал действий</NavLink>
+                </Authorized>
+            </AuthorizeView>
+        </nav>
+        <div class="sidebar-bottom">
+            <AuthorizeView>
+                <Authorized Context="auth">
+                    <div class="signed-user">
+                        <div class="avatar">@(auth.User.Identity?.Name?.FirstOrDefault() ?? 'П')</div>
+                        <div class="signed-user-info">
+                            <strong>@auth.User.Identity?.Name</strong>
+                            <small>@RoleName(auth.User.FindFirst(ClaimTypes.Role)?.Value)</small>
+                        </div>
+                    </div>
+                    <a class="logout-link" href="/logout">Выйти из системы ↗</a>
+                </Authorized>
+                <NotAuthorized>
+                    <a class="logout-link" href="/login">Войти в систему →</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </div>
+    </aside>
+
+    <main class="main-area">
+        <header class="topbar">
+            <div>
+                <span class="topbar-kicker">ООО «Бнал»</span>
+                <span class="topbar-title">Система учёта вентиляционного оборудования</span>
+            </div>
+            <div class="topbar-right"><span class="online-dot"></span> Online</div>
+        </header>
+        <div class="page-content">
+            @Body
+        </div>
+        <footer class="footer">https://github.com/KelmanAlexx/pm03_main · KelmanAlexx</footer>
+    </main>
+</div>
+
+@code {
+    private static string RoleName(string? role)
+    {
+        switch (role)
+        {
+            case "admin": return "Администратор";
+            case "manager": return "Руководитель";
+            case "dispatcher": return "Диспетчер";
+            case "technician": return "Техник";
+            default: return "Пользователь";
+        }
+    }
+}

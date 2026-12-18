@@ -1,0 +1,48 @@
+@page "/materials"
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Расходные материалы — ВентСервис</PageTitle>
+<div class="page-heading"><div><div class="eyebrow">Складской учёт</div><h1>Расходные материалы</h1><p class="muted">Контроль остатков фильтров, ремней, подшипников и других материалов.</p></div></div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="alert success">@message</div> }
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Остатки на складе</h2><p class="muted">Позиции, достигшие минимального запаса, отмечаются отдельно.</p></div></div>
+    <div class="table-scroll"><table><thead><tr><th>Наименование</th><th>Ед. изм.</th><th>Текущий остаток</th><th>Минимальный запас</th><th>Состояние</th><th></th></tr></thead><tbody>
+    @foreach (var item in items)
+    {
+        <tr><td><strong>@item.Name</strong><small>@item.Notes</small></td><td>@item.Unit</td><td><input class="stock-input" type="number" min="0" step="0.01" @bind="item.CurrentStock" /></td><td>@item.MinStock</td><td>@if (item.CurrentStock <= item.MinStock) { <span class="status-pill red">Нужно пополнить</span> } else { <span class="status-pill green">В норме</span> }</td><td><button class="button tiny secondary" @onclick="() => SaveStock(item)">Сохранить</button></td></tr>
+    }
+    </tbody></table></div>
+</section>
+<div class="note-card"><strong>Примечание.</strong> Изменение остатка фиксируется в журнале действий! Перепроверяйте данные перед сохранением!</div>
+
+@code {
+    private List<MaterialRow> items = new List<MaterialRow>();
+    private string message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        items = await DBHelper.GetMaterialsAsync();
+    }
+
+    private async Task SaveStock(MaterialRow item)
+    {
+        try
+        {
+            if (item.CurrentStock < 0)
+            {
+                message = "Остаток не может быть отрицательным.";
+                return;
+            }
+
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            string user = state.User.FindFirst("username")?.Value ?? "unknown";
+            await DBHelper.UpdateMaterialStockAsync(item.Id, item.CurrentStock, user);
+            message = "Остаток «" + item.Name + "» обновлён.";
+        }
+        catch (Exception ex)
+        {
+            message = "Ошибка сохранения: " + ex.Message;
+        }
+    }
+}

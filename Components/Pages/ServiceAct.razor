@@ -1,0 +1,53 @@
+@page "/service-act/{Id:int}"
+@attribute [Authorize]
+@inject IJSRuntime JS
+
+<PageTitle>Акт технического обслуживания — ВентСервис</PageTitle>
+<div class="page-heading no-print"><div><div class="eyebrow">Печатная форма</div><h1>Акт технического обслуживания</h1><p class="muted">Формирование печатной формы по записи графика ТО.</p></div><div class="heading-actions"><a class="button secondary" href="/maintenance">← К графику</a><button class="button primary" @onclick="Print">Печать / PDF</button></div></div>
+@if (act is null)
+{
+    <section class="panel"><div class="empty-state">Запись обслуживания не найдена.</div></section>
+}
+else
+{
+    <article class="panel act-sheet">
+        <div class="act-header"><div><div class="eyebrow">ООО «Бнал»</div><h1>АКТ № @act.Id</h1><h2>выполненных работ по техническому обслуживанию</h2></div><div class="act-date">Дата: @act.ServiceDate.ToString("dd.MM.yyyy")</div></div>
+        <p>Настоящий акт составлен о том, что исполнитель выполнил работы по обслуживанию вентиляционного оборудования на объекте заказчика.</p>
+        <h3>1. Сведения о заказчике и объекте</h3>
+        <table class="act-table"><tbody>
+            <tr><th>Заказчик</th><td>@act.CustomerName</td></tr>
+            <tr><th>Объект</th><td>@act.ObjectName</td></tr>
+            <tr><th>Адрес</th><td>@act.ObjectAddress</td></tr>
+        </tbody></table>
+        <h3>2. Сведения об оборудовании</h3>
+        <table class="act-table"><tbody>
+            <tr><th>Наименование</th><td>@act.EquipmentName</td></tr>
+            <tr><th>Тип оборудования</th><td>@act.EquipmentType</td></tr>
+            <tr><th>Производитель / модель</th><td>@act.Manufacturer @act.Model</td></tr>
+            <tr><th>Серийный номер</th><td>@(string.IsNullOrWhiteSpace(act.SerialNumber) ? "не указан" : act.SerialNumber)</td></tr>
+            <tr><th>Вид работ</th><td>@act.ServiceType</td></tr>
+            <tr><th>Ответственный специалист</th><td>@act.AssignedName</td></tr>
+            <tr><th>Статус по графику</th><td>@act.Status</td></tr>
+        </tbody></table>
+        <h3>3. Результат и замечания</h3>
+        <div class="act-result">@(string.IsNullOrWhiteSpace(act.Comments) ? "Работы выполнены. Дополнительные замечания не указаны." : act.Comments)</div>
+        <p class="act-confirmation">Стороны подтверждают, что сведения в настоящем акте соответствуют записи графика технического обслуживания. При необходимости к акту прилагаются дополнительные материалы и фотографии.</p>
+        <div class="signatures"><div><strong>Представитель заказчика</strong><span>________________________</span><small>ФИО / подпись</small></div><div><strong>Исполнитель</strong><span>________________________</span><small>@act.AssignedName / подпись</small></div></div>
+        <div class="act-footnote">Документ сформирован приложением «ВентСервис». Для официального использования требуется проверка и подписание ответственными лицами.</div>
+    </article>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    private MaintenanceActRow? act;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        act = await DBHelper.GetMaintenanceActAsync(Id);
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+}

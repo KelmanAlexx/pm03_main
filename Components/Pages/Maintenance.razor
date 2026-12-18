@@ -1,0 +1,142 @@
+@page "/maintenance"
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IJSRuntime JS
+
+<PageTitle>График обслуживания — ВентСервис</PageTitle>
+<div class="page-heading"><div><div class="eyebrow">Планирование работ</div><h1>График технического обслуживания</h1><p class="muted">Плановые даты, назначенные техники и состояние работ по оборудованию.</p></div><div class="heading-actions"><button class="button secondary" @onclick="Print">Печать графика</button><AuthorizeView Roles="admin,manager,dispatcher"><Authorized><button class="button primary" @onclick="NewItem">＋ Запланировать ТО</button></Authorized></AuthorizeView></div></div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="alert success">@message</div> }
+@if (showForm)
+{
+    <section class="panel form-panel">
+        <div class="panel-heading"><div><h2>@(edit.Id == 0 ? "Новое обслуживание" : $"Изменение записи №{edit.Id}")</h2><p class="muted">Выберите оборудование, дату и ответственного техника.</p></div><button class="icon-button" @onclick="Cancel">✕</button></div>
+        <div class="form-grid">
+            <label class="span-2">Оборудование<select @bind="edit.EquipmentId"><option value="0">Выберите оборудование</option>@foreach (var item in equipment) { <option value="@item.Id">@item.Name — @item.ObjectName</option> }</select></label>
+            <label>Дата обслуживания<input type="date" @bind="edit.ServiceDate" /></label>
+            <label>Тип работ<input @bind="edit.ServiceType" /></label>
+            <label>Ответственный техник<select @bind="edit.AssignedTo"><option value="">Не назначен</option>@foreach (var person in employees) { <option value="@person.Id">@person.FullName</option> }</select></label>
+            <label>Статус<select @bind="edit.Status"><option>Запланировано</option><option>В работе</option><option>Выполнено</option><option>Перенесено</option><option>Отменено</option></select></label>
+            <label class="span-2">Комментарий<textarea @bind="edit.Comments" rows="2"></textarea></label>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(error)) { <div class="alert danger">@error</div> }
+        <div class="form-actions"><button class="button secondary" @onclick="Cancel">Отмена</button><button class="button primary" @onclick="Save">Сохранить</button></div>
+    </section>
+}
+<section class="panel table-panel print-area">
+    <div class="panel-heading"><div><h2>План обслуживания</h2><p class="muted">Записей в графике: @items.Count</p></div><span class="pill info">Сортировка по дате</span></div>
+    @if (items.Count == 0) { <div class="empty-state">Запланированных работ пока нет.</div> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Дата</th><th>Объект / оборудование</th><th>Тип работ</th><th>Ответственный</th><th>Статус</th><th>Комментарий</th><th></th></tr></thead><tbody>
+        @foreach (var item in items)
+        {
+            <tr><td><strong class="@(item.ServiceDate.Date < DateTime.Today && item.Status != "Выполнено" ? "date-warning" : "")">@item.ServiceDate.ToString("dd.MM.yyyy")</strong></td><td><strong>@item.EquipmentName</strong><small>@item.ObjectName</small></td><td>@item.ServiceType</td><td>@item.AssignedName</td><td><span class="status-pill @ScheduleStatusClass(item.Status)">@item.Status</span></td><td>@item.Comments</td><td class="no-print"><div class="row-actions"><a class="button tiny secondary" href="/service-act/@item.Id">Акт</a><button class="button tiny secondary" @onclick="() => EditItem(item)">Изменить</button></div></td></tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+
+@code {
+    private List<MaintenanceRow> items = new List<MaintenanceRow>();
+    private List<EquipmentRow> equipment = new List<EquipmentRow>();
+    private List<EmployeeOption> employees = new List<EmployeeOption>();
+    private MaintenanceRow edit = new MaintenanceRow();
+    private bool showForm = false;
+    private string message = "";
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        equipment = await DBHelper.GetEquipmentAsync();
+        employees = await DBHelper.GetEmployeesAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        items = await DBHelper.GetMaintenanceAsync();
+    }
+
+    private void NewItem()
+    {
+        edit = new MaintenanceRow();
+        if (equipment.Count > 0)
+        {
+            edit.EquipmentId = equipment[0].Id;
+        }
+        edit.ServiceDate = DateTime.Today;
+        edit.ServiceType = "Плановое ТО";
+        edit.Status = "Запланировано";
+        showForm = true;
+        error = "";
+        message = "";
+    }
+
+    private void EditItem(MaintenanceRow item)
+    {
+        edit = new MaintenanceRow();
+        edit.Id = item.Id;
+        edit.EquipmentId = item.EquipmentId;
+        edit.AssignedTo = item.AssignedTo;
+        edit.ServiceDate = item.ServiceDate;
+        edit.ServiceType = item.ServiceType;
+        edit.Status = item.Status;
+        edit.Comments = item.Comments;
+        edit.EquipmentName = item.EquipmentName;
+        showForm = true;
+        error = "";
+        message = "";
+    }
+
+    private void Cancel()
+    {
+        showForm = false;
+        error = "";
+    }
+
+    private async Task Save()
+    {
+        if (edit.EquipmentId <= 0 || string.IsNullOrWhiteSpace(edit.ServiceType))
+        {
+            error = "Выберите оборудование и укажите тип работ.";
+            return;
+        }
+
+        try
+        {
+            EquipmentRow? selected = equipment.FirstOrDefault(x => x.Id == edit.EquipmentId);
+            if (selected != null)
+            {
+                edit.EquipmentName = selected.Name;
+            }
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            string user = state.User.FindFirst("username")?.Value ?? "unknown";
+            await DBHelper.SaveMaintenanceAsync(edit, user);
+            showForm = false;
+            message = "Запись графика сохранена.";
+            error = "";
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            error = "Не удалось сохранить запись: " + ex.Message;
+        }
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+
+    private static string ScheduleStatusClass(string value)
+    {
+        switch (value)
+        {
+            case "Выполнено": return "green";
+            case "В работе": return "blue";
+            case "Перенесено": return "amber";
+            case "Отменено": return "gray";
+            default: return "violet";
+        }
+    }
+}

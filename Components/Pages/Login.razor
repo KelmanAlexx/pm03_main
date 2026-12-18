@@ -1,0 +1,43 @@
+@page "/login"
+@attribute [AllowAnonymous]
+@layout MainLayout
+
+<PageTitle>Вход — ВентСервис</PageTitle>
+
+<div class="login-page">
+    <section class="login-card">
+        <div class="login-symbol">В</div>
+        <div class="eyebrow">ООО «Бнал»</div>
+        <h1>Вход в систему</h1>
+        <p class="muted">Введите логин и пароль для работы с учётом оборудования.</p>
+        @if (Error == "1")
+        {
+            <div class="alert danger">Неверный логин или пароль. Проверьте данные и повторите попытку.</div>
+        }
+        @if (Logout == "1")
+        {
+            <div class="alert success">Вы вышли из системы.</div>
+        }
+        <form method="post" action="/login" class="form-stack">
+            <AntiforgeryToken />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <label>Логин<input name="username" autocomplete="username" required placeholder="Введите логин" /></label>
+            <label>Пароль<input name="password" type="password" autocomplete="current-password" required placeholder="Введите пароль" /></label>
+            <button type="submit" class="button primary full-width">Войти</button>
+        </form>
+        <div class="login-hint">
+            <strong>Учётные данные по умочанию</strong>
+            <span>admin / Admin123!</span>
+            <span>manager / Manager123!</span>
+            <span>dispatcher / Dispatcher123!</span>
+            <span>technician / Tech123!</span>
+            <strong>Смените их для дальнейшего использования</strong>
+        </div>
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "error")] public string? Error { get; set; }
+    [SupplyParameterFromQuery(Name = "logout")] public string? Logout { get; set; }
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+}

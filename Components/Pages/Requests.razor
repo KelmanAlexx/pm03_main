@@ -1,0 +1,159 @@
+@page "/requests"
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Заявки — ВентСервис</PageTitle>
+<div class="page-heading"><div><div class="eyebrow">Рабочие процессы</div><h1>Заявки на монтаж и ремонт</h1><p class="muted">Регистрация обращений, назначение исполнителей и контроль статусов.</p></div><AuthorizeView Roles="admin,manager,dispatcher"><Authorized><button class="button primary" @onclick="NewItem">＋ Создать заявку</button></Authorized></AuthorizeView></div>
+<div class="toolbar panel compact-panel"><input class="search-input" placeholder="Поиск по объекту, описанию или типу заявки" @bind="search" @bind:event="oninput" @onkeydown="SearchKey" /><button class="button secondary" @onclick="Load">Найти</button></div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="alert success">@message</div> }
+@if (showForm)
+{
+    <section class="panel form-panel">
+        <div class="panel-heading"><div><h2>@(edit.Id == 0 ? "Новая заявка" : $"Заявка №{edit.Id}")</h2><p class="muted">Укажите объект, суть работ и ответственного сотрудника.</p></div><button class="icon-button" @onclick="Cancel">✕</button></div>
+        <div class="form-grid">
+            <label>Объект<select @bind="edit.ObjectId"><option value="0">Выберите объект</option>@foreach (var obj in objects) { <option value="@obj.Id">@obj.Name</option> }</select></label>
+            <label>Оборудование<select @bind="edit.EquipmentId"><option value="">Не выбрано</option>@foreach (var item in equipment) { <option value="@item.Id">@item.Name — @item.ObjectName</option> }</select></label>
+            <label>Тип заявки<select @bind="edit.RequestType"><option>Монтаж</option><option>Ремонт</option><option>Техническое обслуживание</option><option>Диагностика</option></select></label>
+            <label>Приоритет<select @bind="edit.Priority"><option>Низкий</option><option>Обычный</option><option>Высокий</option><option>Критический</option></select></label>
+            <label>Статус<select @bind="edit.Status"><option>Новая</option><option>Назначена</option><option>В работе</option><option>Ожидает запчасти</option><option>Выполнена</option><option>Отменена</option></select></label>
+            <label>Исполнитель<select @bind="edit.AssignedTo"><option value="">Не назначен</option>@foreach (var employee in employees) { <option value="@employee.Id">@employee.FullName</option> }</select></label>
+            <label>Плановая дата<input type="date" @bind="edit.PlannedDate" /></label>
+            <label class="span-2">Описание заявки<textarea @bind="edit.Description" rows="3"></textarea></label>
+            <label class="span-2">Результат / комментарий<textarea @bind="edit.Result" rows="2"></textarea></label>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(error)) { <div class="alert danger">@error</div> }
+        <div class="form-actions"><button class="button secondary" @onclick="Cancel">Отмена</button><button class="button primary" @onclick="Save">Сохранить заявку</button></div>
+    </section>
+}
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Реестр заявок</h2><p class="muted">Найдено: @items.Count</p></div></div>
+    @if (items.Count == 0) { <div class="empty-state">Заявки не найдены.</div> }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>№ / дата</th><th>Объект и оборудование</th><th>Тип / описание</th><th>Приоритет</th><th>Исполнитель</th><th>Плановая дата</th><th>Статус</th><th></th></tr></thead><tbody>
+        @foreach (var item in items)
+        {
+            <tr><td><strong>№@item.Id</strong><small>@item.CreatedAt.ToString("dd.MM.yyyy")</small></td><td><strong>@item.ObjectName</strong><small>@(string.IsNullOrWhiteSpace(item.EquipmentName) ? "Без привязки к оборудованию" : item.EquipmentName)</small></td><td><strong>@item.RequestType</strong><small class="cell-description">@item.Description</small></td><td><span class="priority @PriorityClass(item.Priority)">@item.Priority</span></td><td>@item.AssignedName</td><td>@(item.PlannedDate?.ToString("dd.MM.yyyy") ?? "—")</td><td><span class="status-pill @RequestStatusClass(item.Status)">@item.Status</span></td><td><button class="button tiny secondary" @onclick="() => EditItem(item)">Открыть</button></td></tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+
+@code {
+    private List<RequestRow> items = new List<RequestRow>();
+    private List<ObjectRow> objects = new List<ObjectRow>();
+    private List<EquipmentRow> equipment = new List<EquipmentRow>();
+    private List<EmployeeOption> employees = new List<EmployeeOption>();
+    private RequestRow edit = new RequestRow();
+    private string search = "";
+    private bool showForm = false;
+    private string message = "";
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        objects = await DBHelper.GetObjectsAsync();
+        equipment = await DBHelper.GetEquipmentAsync();
+        employees = await DBHelper.GetEmployeesAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        items = await DBHelper.GetRequestsAsync(search);
+    }
+
+    private async Task SearchKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await Load();
+        }
+    }
+
+    private void NewItem()
+    {
+        edit = new RequestRow();
+        if (objects.Count > 0)
+        {
+            edit.ObjectId = objects[0].Id;
+        }
+        edit.RequestType = "Монтаж";
+        edit.Priority = "Обычный";
+        edit.Status = "Новая";
+        showForm = true;
+        error = "";
+        message = "";
+    }
+
+    private void EditItem(RequestRow item)
+    {
+        edit = new RequestRow();
+        edit.Id = item.Id;
+        edit.ObjectId = item.ObjectId;
+        edit.EquipmentId = item.EquipmentId;
+        edit.RequestType = item.RequestType;
+        edit.Description = item.Description;
+        edit.Priority = item.Priority;
+        edit.Status = item.Status;
+        edit.AssignedTo = item.AssignedTo;
+        edit.PlannedDate = item.PlannedDate;
+        edit.Result = item.Result;
+        showForm = true;
+        error = "";
+        message = "";
+    }
+
+    private void Cancel()
+    {
+        showForm = false;
+        error = "";
+    }
+
+    private async Task Save()
+    {
+        if (edit.ObjectId <= 0 || string.IsNullOrWhiteSpace(edit.Description))
+        {
+            error = "Выберите объект и заполните описание заявки.";
+            return;
+        }
+
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            string user = state.User.FindFirst("username")?.Value ?? "unknown";
+            await DBHelper.SaveRequestAsync(edit, user);
+            showForm = false;
+            message = "Заявка сохранена.";
+            error = "";
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            error = "Не удалось сохранить заявку: " + ex.Message;
+        }
+    }
+
+    private static string PriorityClass(string value)
+    {
+        switch (value)
+        {
+            case "Критический": return "critical";
+            case "Высокий": return "high";
+            case "Низкий": return "low";
+            default: return "normal";
+        }
+    }
+
+    private static string RequestStatusClass(string value)
+    {
+        switch (value)
+        {
+            case "Выполнена": return "green";
+            case "В работе": return "blue";
+            case "Ожидает запчасти": return "amber";
+            case "Отменена": return "gray";
+            default: return "violet";
+        }
+    }
+}

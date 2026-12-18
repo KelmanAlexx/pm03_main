@@ -1,0 +1,184 @@
+@page "/equipment"
+@attribute [Authorize]
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Оборудование — ВентСервис</PageTitle>
+<div class="page-heading">
+    <div><div class="eyebrow">Реестр</div><h1>Вентиляционное оборудование</h1><p class="muted">Карточки оборудования, гарантийные сроки и даты технического обслуживания.</p></div>
+    <AuthorizeView Roles="admin,manager,dispatcher,technician"><Authorized><button class="button primary" @onclick="NewItem">＋ Добавить оборудование</button></Authorized></AuthorizeView>
+</div>
+
+<div class="toolbar panel compact-panel">
+    <input class="search-input" placeholder="Поиск по названию, объекту, производителю или серийному номеру" @bind="search" @bind:event="oninput" @onkeydown="HandleSearchKey" />
+    <label class="check-label"><input type="checkbox" @bind="dueOnly" @bind:after="Load" /> Требует внимания (30 дней)</label>
+    <button class="button secondary" @onclick="Load">Найти</button>
+</div>
+@if (!string.IsNullOrWhiteSpace(message)) { <div class="alert success">@message</div> }
+@if (showForm)
+{
+    <section class="panel form-panel">
+        <div class="panel-heading"><div><h2>@(edit.Id == 0 ? "Новое оборудование" : $"Редактирование оборудования №{edit.Id}")</h2><p class="muted">Заполните основные сведения и даты обслуживания.</p></div><button class="icon-button" @onclick="Cancel">✕</button></div>
+        <div class="form-grid">
+            <label>Объект обслуживания<select @bind="edit.ObjectId"><option value="0">Выберите объект</option>@foreach (var obj in objects) { <option value="@obj.Id">@obj.Name</option> }</select></label>
+            <label>Наименование<input @bind="edit.Name" /></label>
+            <label>Тип оборудования<input @bind="edit.EquipmentType" placeholder="Например, приточная установка" /></label>
+            <label>Производитель<input @bind="edit.Manufacturer" /></label>
+            <label>Модель<input @bind="edit.Model" /></label>
+            <label>Серийный номер<input @bind="edit.SerialNumber" /></label>
+            <label>Дата монтажа<input type="date" @bind="edit.InstallationDate" /></label>
+            <label>Гарантия до<input type="date" @bind="edit.WarrantyUntil" /></label>
+            <label>Последнее ТО<input type="date" @bind="edit.LastServiceDate" /></label>
+            <label>Следующее ТО<input type="date" @bind="edit.NextServiceDate" /></label>
+            <label>Статус<select @bind="edit.Status"><option>В эксплуатации</option><option>На обслуживании</option><option>Неисправно</option><option>Списано</option></select></label>
+            <label class="span-2">Примечание<textarea @bind="edit.Notes" rows="2"></textarea></label>
+        </div>
+        @if (!string.IsNullOrWhiteSpace(error)) { <div class="alert danger">@error</div> }
+        <div class="form-actions"><button class="button secondary" @onclick="Cancel">Отмена</button><button class="button primary" @onclick="Save">Сохранить</button></div>
+    </section>
+}
+
+<section class="panel table-panel">
+    <div class="panel-heading"><div><h2>Список оборудования</h2><p class="muted">Найдено записей: @items.Count</p></div><a class="text-link" href="/export/equipment.csv">Экспорт CSV ↓</a></div>
+    @if (items.Count == 0)
+    {
+        <div class="empty-state">Оборудование не найдено. Измените условия поиска или добавьте новую запись.</div>
+    }
+    else
+    {
+        <div class="table-scroll"><table><thead><tr><th>Оборудование</th><th>Объект</th><th>Серийный номер</th><th>Гарантия до</th><th>Следующее ТО</th><th>Статус</th><th></th></tr></thead><tbody>
+        @foreach (var item in items)
+        {
+            <tr>
+                <td><strong>@item.Name</strong><small>@item.Manufacturer @item.Model · @item.EquipmentType</small></td>
+                <td>@item.ObjectName</td><td>@(string.IsNullOrWhiteSpace(item.SerialNumber) ? "—" : item.SerialNumber)</td>
+                <td>@DateLabel(item.WarrantyUntil)</td><td><span class="@(IsDue(item.NextServiceDate) ? "date-warning" : "")">@DateLabel(item.NextServiceDate)</span></td>
+                <td><span class="status-pill @StatusClass(item.Status)">@item.Status</span></td>
+                <td><button class="button tiny secondary" @onclick="() => EditItem(item)">Изменить</button></td>
+            </tr>
+        }
+        </tbody></table></div>
+    }
+</section>
+
+@code {
+    private List<EquipmentRow> items = new List<EquipmentRow>();
+    private List<ObjectRow> objects = new List<ObjectRow>();
+    private EquipmentRow edit = new EquipmentRow();
+    private string search = "";
+    private bool dueOnly = false;
+    private bool showForm = false;
+    private string message = "";
+    private string error = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        objects = await DBHelper.GetObjectsAsync();
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        items = await DBHelper.GetEquipmentAsync(search, dueOnly);
+    }
+
+    private async Task HandleSearchKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await Load();
+        }
+    }
+
+    private void NewItem()
+    {
+        edit = new EquipmentRow();
+        if (objects.Count > 0)
+        {
+            edit.ObjectId = objects[0].Id;
+        }
+        edit.Status = "В эксплуатации";
+        error = "";
+        message = "";
+        showForm = true;
+    }
+
+    private void EditItem(EquipmentRow item)
+    {
+        edit = new EquipmentRow();
+        edit.Id = item.Id;
+        edit.ObjectId = item.ObjectId;
+        edit.Name = item.Name;
+        edit.EquipmentType = item.EquipmentType;
+        edit.Manufacturer = item.Manufacturer;
+        edit.Model = item.Model;
+        edit.SerialNumber = item.SerialNumber;
+        edit.InstallationDate = item.InstallationDate;
+        edit.WarrantyUntil = item.WarrantyUntil;
+        edit.LastServiceDate = item.LastServiceDate;
+        edit.NextServiceDate = item.NextServiceDate;
+        edit.Status = item.Status;
+        edit.Notes = item.Notes;
+        error = "";
+        message = "";
+        showForm = true;
+    }
+
+    private async Task Save()
+    {
+        if (edit.ObjectId <= 0 || string.IsNullOrWhiteSpace(edit.Name) || string.IsNullOrWhiteSpace(edit.EquipmentType))
+        {
+            error = "Укажите объект, наименование и тип оборудования.";
+            return;
+        }
+
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            string username = state.User.FindFirst("username")?.Value ?? "unknown";
+            await DBHelper.SaveEquipmentAsync(edit, username);
+            showForm = false;
+            error = "";
+            message = "Данные оборудования сохранены.";
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            error = "Не удалось сохранить запись: " + ex.Message;
+        }
+    }
+
+    private void Cancel()
+    {
+        showForm = false;
+        error = "";
+    }
+
+    private static bool IsDue(DateTime? date)
+    {
+        if (date.HasValue == false)
+        {
+            return false;
+        }
+        return date.Value.Date <= DateTime.Today.AddDays(30);
+    }
+
+    private static string DateLabel(DateTime? date)
+    {
+        if (date.HasValue)
+        {
+            return date.Value.ToString("dd.MM.yyyy");
+        }
+        return "—";
+    }
+
+    private static string StatusClass(string status)
+    {
+        switch (status)
+        {
+            case "В эксплуатации": return "green";
+            case "Неисправно": return "red";
+            case "На обслуживании": return "amber";
+            default: return "gray";
+        }
+    }
+}

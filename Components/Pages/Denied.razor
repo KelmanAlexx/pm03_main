@@ -1,0 +1,11 @@
+@page "/denied"
+@attribute [Authorize]
+@layout MainLayout
+
+<PageTitle>Доступ запрещён — ВентСервис</PageTitle>
+<section class="panel narrow-panel">
+    <div class="eyebrow">Контроль доступа</div>
+    <h1>Недостаточно прав</h1>
+    <p class="muted">У вашей учётной записи нет разрешения на просмотр этого раздела.</p>
+    <a class="button primary" href="/">Вернуться на главную</a>
+</section>
