@@ -25,9 +25,9 @@
 ## 1. Создание базы данных
 
 1. Запустите PostgreSQL и откройте pgAdmin.
-2. Создайте пустую базу данных с именем `ventilation_service`.
-3. Откройте Query Tool именно для базы `ventilation_service`.
-4. Выполните файл `database/ventilation_service.sql` целиком.
+2. Создайте пустую базу данных с именем `vent_service`.
+3. Откройте Query Tool именно для базы `vent_service`.
+4. Выполните файл `database/vent_service.sql` целиком.
 5. В конце скрипта появится проверочная таблица с количеством тестовых записей.
 
 Скрипт создаёт таблицы, внешние ключи, ограничения, индексы и демонстрационные данные. Временные даты рассчитываются от `CURRENT_DATE`, поэтому демонстрация сроков ТО работает и после импорта в любое время.
@@ -73,13 +73,13 @@ dotnet run
 Резервная копия:
 
 ```bash
-pg_dump -U postgres -d ventilation_service -F c -f ventilation_service.backup
+pg_dump -U postgres -d vent_service -F c -f ventilation_service.backup
 ```
 
 Восстановление в предварительно созданную пустую базу:
 
 ```bash
-pg_restore -U postgres -d ventilation_service --clean --if-exists ventilation_service.backup
+pg_restore -U postgres -d vent_service --clean --if-exists ventilation_service.backup
 ```
 
 ## 6. Структура проекта
@@ -98,7 +98,7 @@ VentilationService/
 │   ├── AuthService.cs         # проверка учётных записей
 │   └── PasswordSecurity.cs    # Шифрование паролей PBKDF2
 ├── database/
-│   └── ventilation_service.sql
+│   └── vent_service.sql
 ├── wwwroot/app.css
 ├── appsettings.json
 ├── Program.cs
