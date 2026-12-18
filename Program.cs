@@ -109,11 +109,12 @@ namespace VentilationService
 
                 List<EquipmentRow> rows = await DBHelper.GetEquipmentAsync("", false);
                 StringBuilder sb = new StringBuilder();
-                sb.AppendLine("ID;Объект;Оборудование;Тип;Производитель;Модель;Серийный номер;Монтаж;Гарантия до;Следующее ТО;Статус");
+                sb.AppendLine("ID;ID объекта;Объект;Оборудование;Тип;Производитель;Модель;Серийный номер;Монтаж;Гарантия до;Последнее ТО;Следующее ТО;Статус;Примечание");
 
                 foreach (var item in rows)
                 {
                     sb.Append(item.Id).Append(';');
+                    sb.Append(item.ObjectId).Append(';');
                     sb.Append(Csv(item.ObjectName)).Append(';');
                     sb.Append(Csv(item.Name)).Append(';');
                     sb.Append(Csv(item.EquipmentType)).Append(';');
@@ -122,8 +123,10 @@ namespace VentilationService
                     sb.Append(Csv(item.SerialNumber)).Append(';');
                     sb.Append(item.InstallationDate.HasValue ? item.InstallationDate.Value.ToString("dd.MM.yyyy") : "").Append(';');
                     sb.Append(item.WarrantyUntil.HasValue ? item.WarrantyUntil.Value.ToString("dd.MM.yyyy") : "").Append(';');
+                    sb.Append(item.LastServiceDate.HasValue ? item.LastServiceDate.Value.ToString("dd.MM.yyyy") : "").Append(';');
                     sb.Append(item.NextServiceDate.HasValue ? item.NextServiceDate.Value.ToString("dd.MM.yyyy") : "").Append(';');
-                    sb.Append(Csv(item.Status));
+                    sb.Append(Csv(item.Status)).Append(';');
+                    sb.Append(Csv(item.Notes));
                     sb.AppendLine();
                 }
 

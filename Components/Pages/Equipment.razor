@@ -14,6 +14,20 @@
     <button class="button secondary" @onclick="Load">Найти</button>
 </div>
 @if (!string.IsNullOrWhiteSpace(message)) { <div class="alert success">@message</div> }
+@if (!string.IsNullOrWhiteSpace(importError)) { <div class="alert danger">@importError</div> }
+@if (importErrors.Count > 0)
+{
+    <div class="alert danger csv-errors">
+        <strong>Ошибки при импорте (@importErrors.Count):</strong>
+        <ul>
+            @foreach (var importErrorItem in importErrors.Take(10))
+            {
+                <li>@importErrorItem</li>
+            }
+        </ul>
+        @if (importErrors.Count > 10) { <small>Показаны первые 10 ошибок.</small> }
+    </div>
+}
 @if (showForm)
 {
     <section class="panel form-panel">
@@ -38,7 +52,21 @@
 }
 
 <section class="panel table-panel">
-    <div class="panel-heading"><div><h2>Список оборудования</h2><p class="muted">Найдено записей: @items.Count</p></div><a class="text-link" href="/export/equipment.csv">Экспорт CSV ↓</a></div>
+    <div class="panel-heading">
+        <div><h2>Список оборудования</h2><p class="muted">Найдено записей: @items.Count</p></div>
+        <div class="heading-actions">
+            <AuthorizeView Roles="admin,manager">
+                <Authorized>
+                    <label class="button secondary file-upload-button">
+                        Импорт CSV ↑
+                        <InputFile @key="importInputKey" OnChange="ImportCsv" accept=".csv,text/csv" class="csv-file-input" />
+                    </label>
+                </Authorized>
+            </AuthorizeView>
+            <a class="text-link" href="/export/equipment.csv">Экспорт CSV ↓</a>
+        </div>
+    </div>
+    <p class="muted csv-hint">Файл CSV с разделителем «;». Записи с существующим ID обновляются, без ID — добавляются.</p>
     @if (items.Count == 0)
     {
         <div class="empty-state">Оборудование не найдено. Измените условия поиска или добавьте новую запись.</div>
@@ -69,6 +97,9 @@
     private bool showForm = false;
     private string message = "";
     private string error = "";
+    private string importError = "";
+    private List<string> importErrors = new List<string>();
+    private int importInputKey = 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -79,6 +110,76 @@
     private async Task Load()
     {
         items = await DBHelper.GetEquipmentAsync(search, dueOnly);
+    }
+
+    private async Task ImportCsv(InputFileChangeEventArgs args)
+    {
+        message = "";
+        importError = "";
+        importErrors.Clear();
+
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (!state.User.IsInRole("admin") && !state.User.IsInRole("manager"))
+            {
+                importError = "Импорт CSV доступен только администраторам и менеджерам.";
+                return;
+            }
+
+            var file = args.File;
+            const long maxFileSize = 10 * 1024 * 1024;
+            if (string.IsNullOrWhiteSpace(file.Name) || !file.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                importError = "Выберите файл с расширением .csv.";
+                return;
+            }
+            if (file.Size <= 0)
+            {
+                importError = "Выбран пустой файл.";
+                return;
+            }
+            if (file.Size > maxFileSize)
+            {
+                importError = "Размер CSV-файла не должен превышать 10 МБ.";
+                return;
+            }
+
+            using var stream = file.OpenReadStream(maxFileSize);
+            using var reader = new System.IO.StreamReader(stream, System.Text.Encoding.UTF8, true);
+            string content = await reader.ReadToEndAsync();
+
+            EquipmentCsvParseResult parsed = EquipmentCsvService.Parse(content, objects);
+            importErrors.AddRange(parsed.Errors);
+
+            if (parsed.TotalRows == 0)
+            {
+                importError = "В CSV-файле нет строк с данными.";
+                return;
+            }
+            if (parsed.Items.Count == 0)
+            {
+                importError = "Не удалось импортировать записи. Исправьте ошибки в CSV-файле и повторите попытку.";
+                return;
+            }
+
+            string username = state.User.FindFirst("username")?.Value ?? state.User.Identity?.Name ?? "unknown";
+            var result = await DBHelper.ImportEquipmentAsync(parsed.Items, username);
+            importErrors.AddRange(result.Errors);
+
+            int failed = importErrors.Count;
+            message = "Импорт CSV завершён. Добавлено: " + result.Added +
+                ", обновлено: " + result.Updated + ", ошибок: " + failed + ".";
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            importError = "Не удалось импортировать CSV: " + ex.Message;
+        }
+        finally
+        {
+            importInputKey++;
+        }
     }
 
     private async Task HandleSearchKey(KeyboardEventArgs args)

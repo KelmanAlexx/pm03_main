@@ -147,4 +147,19 @@ public class MaintenanceActRow
     public string Status { get; set; } = "";
     public string Comments { get; set; } = "";
 }
+
+public class EquipmentImportItem
+{
+    public EquipmentRow Equipment { get; set; } = new EquipmentRow();
+    public int RowNumber { get; set; }
+    public bool HasManufacturerColumn { get; set; }
+    public bool HasModelColumn { get; set; }
+    public bool HasSerialNumberColumn { get; set; }
+    public bool HasInstallationDateColumn { get; set; }
+    public bool HasWarrantyUntilColumn { get; set; }
+    public bool HasLastServiceDateColumn { get; set; }
+    public bool HasNextServiceDateColumn { get; set; }
+    public bool HasStatusColumn { get; set; }
+    public bool HasNotesColumn { get; set; }
+}
 }

@@ -305,6 +305,112 @@ namespace VentilationService.Services
             await WriteAuditAsync(username, model.Id == 0 ? "Создание" : "Изменение", "Оборудование", model.Name);
         }
 
+        public static async Task<(int Added, int Updated, List<string> Errors)> ImportEquipmentAsync(
+            List<EquipmentImportItem> rows, string username)
+        {
+            int added = 0;
+            int updated = 0;
+            List<string> errors = new List<string>();
+
+            const string updateSql = @"UPDATE equipment SET
+                object_id=@object_id,
+                name=@name,
+                equipment_type=@type,
+                manufacturer=CASE WHEN @has_manufacturer THEN @manufacturer ELSE manufacturer END,
+                model=CASE WHEN @has_model THEN @model ELSE model END,
+                serial_number=CASE WHEN @has_serial THEN @serial ELSE serial_number END,
+                installation_date=CASE WHEN @has_installation THEN @installation ELSE installation_date END,
+                warranty_until=CASE WHEN @has_warranty THEN @warranty ELSE warranty_until END,
+                last_service_date=CASE WHEN @has_last_service THEN @last_service ELSE last_service_date END,
+                next_service_date=CASE WHEN @has_next_service THEN @next_service ELSE next_service_date END,
+                status=CASE WHEN @has_status THEN @status ELSE status END,
+                notes=CASE WHEN @has_notes THEN @notes ELSE notes END,
+                updated_at=now()
+                WHERE id=@id;";
+
+            const string insertSql = @"INSERT INTO equipment (object_id, name, equipment_type, manufacturer, model,
+                serial_number, installation_date, warranty_until, last_service_date, next_service_date, status, notes)
+                VALUES (@object_id, @name, @type, @manufacturer, @model, @serial, @installation,
+                @warranty, @last_service, @next_service, @status, @notes);";
+
+            using (var conn = new NpgsqlConnection(connectionString))
+            {
+                await conn.OpenAsync();
+
+                foreach (EquipmentImportItem importItem in rows)
+                {
+                    try
+                    {
+                        int affected = 0;
+                        if (importItem.Equipment.Id > 0)
+                        {
+                            using (var updateCommand = new NpgsqlCommand(updateSql, conn))
+                            {
+                                AddEquipmentImportParameters(updateCommand, importItem, true);
+                                updateCommand.Parameters.AddWithValue("id", importItem.Equipment.Id);
+                                affected = await updateCommand.ExecuteNonQueryAsync();
+                            }
+                        }
+
+                        if (affected > 0)
+                        {
+                            updated++;
+                        }
+                        else
+                        {
+                            using (var insertCommand = new NpgsqlCommand(insertSql, conn))
+                            {
+                                AddEquipmentImportParameters(insertCommand, importItem, false);
+                                await insertCommand.ExecuteNonQueryAsync();
+                            }
+                            added++;
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        errors.Add("Строка " + importItem.RowNumber + ": " + ex.Message);
+                    }
+                }
+            }
+
+            if (added > 0 || updated > 0)
+            {
+                await WriteAuditAsync(username, "Импорт CSV", "Оборудование",
+                    "Добавлено: " + added + ", обновлено: " + updated + ", ошибок: " + errors.Count);
+            }
+
+            return (added, updated, errors);
+        }
+
+        private static void AddEquipmentImportParameters(NpgsqlCommand cmd, EquipmentImportItem importItem, bool includeColumnFlags)
+        {
+            EquipmentRow model = importItem.Equipment;
+            cmd.Parameters.AddWithValue("object_id", model.ObjectId);
+            cmd.Parameters.AddWithValue("name", model.Name.Trim());
+            cmd.Parameters.AddWithValue("type", model.EquipmentType.Trim());
+            cmd.Parameters.AddWithValue("manufacturer", DbText(model.Manufacturer));
+            cmd.Parameters.AddWithValue("model", DbText(model.Model));
+            cmd.Parameters.AddWithValue("serial", DbText(model.SerialNumber));
+            cmd.Parameters.AddWithValue("installation", DbDate(model.InstallationDate));
+            cmd.Parameters.AddWithValue("warranty", DbDate(model.WarrantyUntil));
+            cmd.Parameters.AddWithValue("last_service", DbDate(model.LastServiceDate));
+            cmd.Parameters.AddWithValue("next_service", DbDate(model.NextServiceDate));
+            cmd.Parameters.AddWithValue("status", model.Status);
+            cmd.Parameters.AddWithValue("notes", DbText(model.Notes));
+            if (includeColumnFlags)
+            {
+                cmd.Parameters.AddWithValue("has_manufacturer", importItem.HasManufacturerColumn);
+                cmd.Parameters.AddWithValue("has_model", importItem.HasModelColumn);
+                cmd.Parameters.AddWithValue("has_serial", importItem.HasSerialNumberColumn);
+                cmd.Parameters.AddWithValue("has_installation", importItem.HasInstallationDateColumn);
+                cmd.Parameters.AddWithValue("has_warranty", importItem.HasWarrantyUntilColumn);
+                cmd.Parameters.AddWithValue("has_last_service", importItem.HasLastServiceDateColumn);
+                cmd.Parameters.AddWithValue("has_next_service", importItem.HasNextServiceDateColumn);
+                cmd.Parameters.AddWithValue("has_status", importItem.HasStatusColumn);
+                cmd.Parameters.AddWithValue("has_notes", importItem.HasNotesColumn);
+            }
+        }
+
         public static async Task<List<EmployeeRow>> GetEmployeeDetailsAsync()
         {
             List<EmployeeRow> result = new List<EmployeeRow>();
